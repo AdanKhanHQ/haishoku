@@ -1,0 +1,60 @@
+{
+  "seed": 3,
+  "epochs": 200,
+  "learning_rate": 0.004,
+  "combinations": 348,
+  "inks": 159,
+  "parameters": 23329,
+  "weights_bytes": 93316,
+  "heuristic_mean": 0.5648,
+  "engine_mean": 0.5977,
+  "heuristic_sd": 0.043,
+  "engine_sd": 0.0376,
+  "fold_wins": 3,
+  "median_oof": 0.0032,
+  "share_oof_below_0_10": 0.6925,
+  "median_train": 0.9996,
+  "share_train_below_0_10": 0.0029,
+  "layers": [
+    {
+      "name": "member encoder W0",
+      "weights": 192
+    },
+    {
+      "name": "b0",
+      "weights": 48
+    },
+    {
+      "name": "encoder W1",
+      "weights": 2304
+    },
+    {
+      "name": "b1",
+      "weights": 48
+    },
+    {
+      "name": "head W2",
+      "weights": 12288
+    },
+    {
+      "name": "b2",
+      "weights": 128
+    },
+    {
+      "name": "head W3",
+      "weights": 8192
+    },
+    {
+      "name": "b3",
+      "weights": 64
+    },
+    {
+      "name": "output W4",
+      "weights": 64
+    },
+    {
+      "name": "b4",
+      "weights": 1
+    }
+  ]
+}

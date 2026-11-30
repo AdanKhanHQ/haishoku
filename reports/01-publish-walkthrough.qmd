@@ -1,0 +1,187 @@
+---
+title: "Publishing Haishoku"
+subtitle: "From a working tree to a Codeberg release with macOS and Windows installers"
+author: "Adan Khan"
+date: today
+format:
+  pdf:
+    documentclass: article
+    classoption: [11pt, oneside]
+    geometry: [margin=2.8cm]
+    toc: true
+    toc-depth: 2
+    number-sections: false
+    colorlinks: true
+    linkcolor: DarkBlue
+    header-left: "Publishing Haishoku"
+    header-right: "\\thepage"
+    fig-cap-location: bottom
+    tbl-cap-location: bottom
+    code-overflow: wrap
+    keep-tex: true
+    include-in-header:
+      text: |
+        \usepackage{xurl}
+        \usepackage[htt]{hyphenat}
+        \usepackage{fvextra}
+        \DefineVerbatimEnvironment{Highlighting}{Verbatim}{breaklines,commandchars=\\\{\}}
+        \setlength{\emergencystretch}{3em}
+---
+
+## What "live" means here
+
+Haishoku is a desktop binary, not a hosted service. Nothing in it calls a network, so there is no server to deploy and no environment to provision. Publishing consists of three artefacts: a public source repository, a tagged release, and the installers attached to that release. Two phrases in the brief need pinning down before the checklist is useful. "Codebug" is read as **Codeberg**, the home of the source. "Packaged onto the Windows app" is read as producing a Windows installer from the same source, which is a build-matrix question rather than a porting one. No Azure service is required for either; Azure appears only as one option for paid Windows code signing, covered in Step 5 as a choice rather than a dependency.
+
+The order below matters. Licence and repository hygiene come first because they are the only steps that are painful to reverse after a public push, and the build matrix comes last because it can be re-run cheaply.
+
+```{mermaid}
+%%{init: {'theme': 'neutral', 'themeVariables': {'fontSize': '10px'}, 'flowchart': {'nodeSpacing': 18, 'rankSpacing': 26}}}%%
+graph TD
+  A[Working tree] --> B{Checks pass?}
+  B -->|no| A
+  B -->|yes| C[Licence + hygiene]
+  C --> D[Push to Codeberg]
+  D --> E[Tag and build]
+  E --> F[Release assets]
+```
+
+## Step 0: three gaps to close before anything is public
+
+**There is no git repository.** The folder has never been initialised, so there is no history and nothing to push. Initialise it before adding a licence, so the licence lands in the first commit rather than appearing as an afterthought.
+
+**There is no licence file.** The README says so. Two licences are needed rather than one, because the project contains two kinds of content: code, and transcribed data. MIT or Apache-2.0 for the code is conventional. The colour names, CMYK values and combination numbers are transcribed from a copyrighted book, so a permissive code licence must not be read as granting rights over the data; say so in the licence file and in the README.
+
+**`.freebuff/` must never be published.** It holds editor-tooling metadata, including a project identifier. Add it to `.gitignore` in the same commit that initialises the repository:
+
+```bash
+printf '\n.freebuff/\n' >> .gitignore
+```
+
+## Step 1: the file inventory
+
+@tbl-files separates what belongs in the repository from what belongs only in a release. The distinction is not stylistic. `src-tauri/target/` is gigabytes of intermediate build output and `src-tauri/gen/` is regenerated from `tauri.conf.json` on every build; committing either makes the repository unusable.
+
+```{python}
+#| label: tbl-files
+#| output: asis
+#| echo: false
+rows = [
+    ("colors.json", "Commit", "159 inks, 348 combinations"),
+    ("src/", "Commit", "UI, view logic and its test"),
+    ("src-tauri/src/", "Commit", "Ten Rust modules"),
+    ("Cargo.toml, Cargo.lock", "Commit", "Lock file pins every build"),
+    ("tauri.conf.json", "Commit", "Identifier, CSP, bundle"),
+    ("capabilities/default.json", "Commit", "Only grant: core:default"),
+    ("icons/", "Commit", "icns, ico and PNG set"),
+    ("engine/train.py", "Commit", "Reproduces the weights"),
+    ("engine/collect_metrics.py", "Commit", "Reproduces the paper's tables"),
+    ("engine/weights.bin", "Commit (binary)", "Shipped engine, 92 KB"),
+    ("package.json", "Commit", "ESM marker for node --test"),
+    ("CONTEXT.md, docs/adr/", "Commit", "Vocabulary and decisions"),
+    (".github/workflows/", "Commit", "macOS and Windows matrix"),
+    ("LICENSE, .gitattributes", "To add", "Licence and binary rules"),
+    (".freebuff/", "Never", "Tooling metadata, project id"),
+    ("src-tauri/target/", "Never", "Build output, gigabytes"),
+    ("src-tauri/gen/", "Never", "Regenerated each build"),
+    (".DS_Store, *.log", "Never", "Already ignored"),
+]
+head = "| Path | Status | Why |"
+sep = "|:----------------------------|:-----------------|:-------------------------------|"
+body = "\n".join(f"| `{p}` | {s} | {w} |" for p, s, w in rows)
+print(f"{head}\n{sep}\n{body}\n\n: Repository contents and their publication status.")
+```
+
+The release side is shorter because `cargo tauri build` produces it: `Haishoku_0.1.0_aarch64.dmg` on Apple silicon, `Haishoku_0.1.0_x64.dmg` on Intel, and on Windows `Haishoku_0.1.0_x64_en-US.msi` plus `Haishoku_0.1.0_x64-setup.exe` from NSIS. Attach those, never the `target/` directory.
+
+## Step 2: hygiene that bites later
+
+`engine/weights.bin` is a binary blob. Without a `.gitattributes` entry git may treat it as text and produce a corrupt diff or a spurious conflict. One line prevents that, and 92 KB is far below the point where Git LFS pays for its operational cost:
+
+```bash
+printf '*.bin binary\n*.png binary\n*.icns binary\n*.ico binary\n' > .gitattributes
+```
+
+Bump the version in two files, because they drift silently. Set `version = "0.1.0"` in `src-tauri/Cargo.toml` and `"version": "0.1.0"` in `src-tauri/tauri.conf.json`.
+
+Two smaller checks complete the pass. The README references `src-tauri/icon-src.png`, which ships, so the image resolves on the Codeberg page. And the identifier `app.haishoku.desktop` is also the on-disk location of the favourites file; changing it after release moves every user's favourites, so confirm it now.
+
+## Step 3: initialise, commit, push
+
+```bash
+cd /Users/adankhan/Documents/Brain/Coding/Haishoku
+git init -b main
+git add -A
+git status --short | head          # confirm .freebuff/ and target/ are absent
+git commit -m "Haishoku: offline colour dictionary"
+git remote add origin git@codeberg.org:<account>/haishoku.git
+git push -u origin main
+```
+
+Create the empty repository on Codeberg first, without a README or licence, so the first push is a fast-forward rather than a merge. In the repository settings, set the description, the topics (`color`, `design`, `tauri`, `rust`, `offline`), and enable issues. The transcript is derived from a published book, and a visible issue tracker is how a rights holder reaches you, which the README already promises.
+
+## Step 4: the build matrix, and why Windows is not a local build
+
+Tauri produces a native binary per platform. Cross-compiling the Windows installer from macOS is not practical: the toolchain needs MSVC and the WebView2 SDK, and the artefact would be untested on its target. @tbl-builds compares the artefact-to-builder mapping.
+
+| Artefact | Where it builds | Status |
+|:-----------------------|:---------------------------------|:-----------------------------|
+| macOS `.app` / `.dmg` | This machine, or a macOS runner | Built and launched; `.dmg` unopened |
+| Windows `.msi` / `.exe` | Windows runner, MSVC + WebView2 | Configured in CI, not yet built |
+| Linux `.deb` / `.AppImage` | Any Linux runner | Unsupported: picker is macOS-only |
+
+: Which artefact can be produced where, and what has actually been verified. {#tbl-builds}
+
+The existing workflow uses `tauri-apps/tauri-action@v0` over `macos-latest` and `windows-latest` and uploads `src-tauri/target/release/bundle/**`. It is already the shortest correct pipeline. Codeberg's own CI (Woodpecker) runs Linux agents only, which is why the README proposes a GitHub mirror as the builder while Codeberg remains the home of the source. That split is defensible and is the only part of this plan that needs a second account.
+
+Two additions are worth making before the first tag: run the tests before bundling, so a broken build cannot produce a release asset, and emit checksums so a downloader can verify what arrived.
+
+```yaml
+      - name: tests
+        run: cd src-tauri && cargo test
+      - name: checksums
+        run: |
+          cd src-tauri/target/release/bundle
+          find . -type f -exec shasum -a 256 {} + > SHA256SUMS.txt
+```
+
+## Step 5: signing, and what an unsigned installer means for users {#sec-signing}
+
+On macOS an unsigned, un-notarised `.dmg` triggers Gatekeeper: the user must right-click, choose Open, and confirm. That is an adoption cost, not a warning to dismiss. Removing it needs an Apple Developer ID (99 USD per year) and notarisation credentials in CI.
+
+On Windows an unsigned `.exe` triggers SmartScreen, which requires "More info" then "Run anyway". The cheap fix is an ordinary code-signing certificate; the expensive route is Azure Trusted Signing, which is the only sense in which Azure belongs to this project. For a free utility whose users can build it themselves, shipping unsigned with a README paragraph that explains the prompt is a legitimate choice. Shipping unsigned without that paragraph is not.
+
+## Step 6: the release
+
+```bash
+git tag -a v0.1.0 -m "Haishoku 0.1.0"
+git push origin v0.1.0
+```
+
+Attach the installers and `SHA256SUMS.txt` to the Codeberg release, and keep the notes specific: what the app is, that it is offline, the engine's honest claim (harmonies ranked by a 23,329-parameter scorer trained on the book's own 348 combinations, held-out ranking 0.598 against 0.565 for a hand-written heuristic), the data attribution, and which installer belongs to which architecture.
+
+## Step 7: the checks that must happen on the built artefact
+
+The development window has been exercised: index, results, detail, harmonies. Three paths have never been clicked end to end, and all three cross into the operating system rather than the renderer: the screen picker, the photo picker, and PNG export. The first two open native dialogs and the third writes a file. Run the tests, then click one button of each kind before publishing. A release that ships a broken file dialog is indistinguishable, from the outside, from one that ships a broken app.
+
+| Check | Command or action | Pass condition |
+|---|---|---|
+| Rust tests | `cd src-tauri && cargo test` | 26 passed |
+| Front-end logic | `node --test src/view.test.js` | 7 passed |
+| Production build | `cargo tauri build` | `.app` and `.dmg` under `bundle/` |
+| Launch the artefact | open the `.dmg`, drag to Applications, run | Index grid appears |
+| Screen picker | click "screen" | Magnifier appears; a colour opens |
+| Photo | click "photo" | File dialog appears; palette strip appears |
+| Export | click "png" on a card | Save dialog appears; PNG written |
+| Gatekeeper | open the `.dmg` on a second Mac | Documented prompt only, no quarantine failure |
+| Windows | download the `.exe` from a CI run | Installs; window opens; WebView2 present |
+
+## What this plan deliberately leaves out
+
+Auto-update is excluded: it needs a signed update manifest and a release feed, and the app contains no network code at all, so adding it would reverse a design decision rather than extend one. Telemetry is excluded for the same reason. App-store distribution is excluded because both stores impose review and, on the Mac App Store, sandbox restrictions the file-writing features would have to be reshaped around. A Homebrew cask is a reasonable third channel later and costs one pull request to an external repository.
+
+## References
+
+1. Tauri Contributors. *Tauri 2: distribute.* <https://v2.tauri.app/distribute/>
+2. Codeberg Documentation. *Repositories, releases and CI.* <https://docs.codeberg.org/>
+3. Apple Developer. *Notarizing macOS software before distribution.* <https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution>
+4. Microsoft. *Package and deploy Windows apps; SmartScreen and code signing.* <https://learn.microsoft.com/windows/apps/package-and-deploy/>

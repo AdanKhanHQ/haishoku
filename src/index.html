@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>配色 Haishoku</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="chrome">
+      <div class="brand">
+        <span class="brand-jp">配色</span>
+        <span class="brand-en">Haishoku</span>
+      </div>
+
+      <div class="finder">
+        <input
+          id="q"
+          type="search"
+          autocomplete="off"
+          spellcheck="false"
+          aria-label="Search a colour by name, value or index"
+          placeholder="corinthian pink · #ffa6d9 · 2"
+        />
+        <div class="finder-meta" id="hint" aria-live="polite"></div>
+      </div>
+
+      <nav class="tools" aria-label="Tools">
+        <button class="tool" id="favFilter" aria-pressed="false" title="Show only favourites">
+          <span class="jp">★</span><em id="favCount">0</em>
+        </button>
+        <button class="tool" id="pick" title="Pick a colour from the screen">
+          <span class="jp">画面</span><em>screen</em>
+        </button>
+        <button class="tool" id="photo" title="Read a palette from a photo">
+          <span class="jp">写真</span><em>photo</em>
+        </button>
+      </nav>
+    </header>
+
+    <main id="app" class="app">
+      <p class="boot">読み込み中 · loading the dictionary…</p>
+    </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
