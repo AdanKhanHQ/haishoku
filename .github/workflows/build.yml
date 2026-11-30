@@ -35,36 +35,50 @@ jobs:
           api="$CODEBERG_API/repos/$CODEBERG_REPO"
           auth="Authorization: token $CODEBERG_TOKEN"
 
-          # Create the release if the other matrix job has not already; an error here
-          # just means it exists, and the lookup below is the real check.
-          curl -sS -o /dev/null -X POST "$api/releases" -H "$auth" \
-            -H "Content-Type: application/json" \
-            -d "{\"tag_name\":\"$TAG\",\"name\":\"Haishoku $TAG\"}" || true
+          # Create the release for this tag. 409/422 only means the other matrix job
+          # got there first, so every other non-201 is worth printing in full.
+          code=$(curl -sS -o release.json -w '%{http_code}' -X POST "$api/releases" \
+            -H "$auth" -H 'Content-Type: application/json' \
+            -d "{\"tag_name\":\"$TAG\",\"name\":\"Haishoku $TAG\"}")
+          echo "POST $api/releases -> HTTP $code"
+          if [ "$code" != "201" ]; then
+            echo "--- Codeberg said ---"
+            cat release.json; echo
+            curl -sS -o release.json -w "GET releases/tags/$TAG -> HTTP %{http_code}\n" \
+              "$api/releases/tags/$TAG" -H "$auth"
+          fi
 
-          release=$(curl -sS "$api/releases/tags/$TAG" -H "$auth")
-          id=$(printf '%s' "$release" \
-            | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).id))')
+          id=$(node -p 'require("./release.json").id')
+          if [ -z "$id" ] || [ "$id" = "undefined" ]; then
+            echo "no release id returned; last body was:"
+            cat release.json
+            exit 1
+          fi
           echo "release $TAG is #$id"
 
           shopt -s nullglob
-          uploaded=0
+          handled=0
           for f in src-tauri/target/release/bundle/dmg/*.dmg \
                    src-tauri/target/release/bundle/macos/*.dmg \
                    src-tauri/target/release/bundle/msi/*.msi \
                    src-tauri/target/release/bundle/nsis/*.exe; do
             name=$(basename "$f")
             # Re-running a job must be harmless: skip assets this release already has.
-            case "$release" in
-              *"\"name\":\"$name\""*) echo "$name is already attached, skipping"; continue ;;
+            case "$(cat release.json)" in
+              *"\"name\":\"$name\""*)
+                echo "$name is already attached, skipping"
+                handled=$((handled + 1))
+                continue
+                ;;
             esac
             echo "uploading $name"
-            curl -sS --fail -X POST "$api/releases/$id/assets?name=$name" \
+            curl -sS --fail-with-body -X POST "$api/releases/$id/assets?name=$name" \
               -H "$auth" -F "attachment=@$f"
             echo
-            uploaded=$((uploaded + 1))
+            handled=$((handled + 1))
           done
 
-          if [ "$uploaded" -eq 0 ]; then
+          if [ "$handled" -eq 0 ]; then
             echo "no .dmg/.msi/.exe found in src-tauri/target/release/bundle"
             exit 1
           fi
