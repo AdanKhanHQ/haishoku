@@ -8,3 +8,4 @@ reports/.quarto/
 reports/*_files/
 reports/*.tex
 reports/*.log
+/video/out/
